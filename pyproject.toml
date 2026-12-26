@@ -1,0 +1,72 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iceman-ms"
+version = "0.1.0"
+description = "ICEMAN: Zero-SciPy pure ISO C99 + OpenMP differential abundance, PTM stoichiometry, and MS1 XIC recovery engine for label-free and multiplexed proteomics"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+    { name = "Ben Kamholtz", email = "ben@whetstone.com.au" },
+]
+keywords = [
+    "proteomics",
+    "mass-spectrometry",
+    "differential-abundance",
+    "phosphoproteomics",
+    "ptm",
+    "diann",
+    "spectronaut",
+    "maxquant",
+    "alphadia",
+    "fragpipe",
+    "tmt",
+    "censoring",
+    "empirical-bayes",
+    "ms1-xic",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: C",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+parquet = [
+    "pyarrow>=14.0",
+]
+dev = [
+    "pytest>=7.4",
+    "pyarrow>=14.0",
+]
+all = [
+    "pyarrow>=14.0",
+    "pytest>=7.4",
+]
+
+[project.scripts]
+iceman = "iceman.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["iceman*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]

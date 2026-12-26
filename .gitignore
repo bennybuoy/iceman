@@ -1,0 +1,29 @@
+# Python build & caches
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv*/
+
+# Compiled native binaries
+*.o
+*.so
+*.dylib
+*.dll
+*.pyd
+iceman/_native/
+
+# R build & check outputs
+r/src/*.o
+r/src/*.so
+r/src/*.dll
+*.Rcheck/
+*.tar.gz
+
+# OS / Editor
+.DS_Store
+*.swp
+*~

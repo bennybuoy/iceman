@@ -1,0 +1,7 @@
+PKG_CFLAGS = $(SHLIB_OPENMP_CFLAGS)
+PKG_LIBS = $(SHLIB_OPENMP_CFLAGS) -lm
+
+all: $(SHLIB)
+iceman_ice.o: iceman_woodbury_v2.h iceman_lmm_v2.h iceman_profile_v41.h iceman_ortho_score_v4.h iceman_moments_v41.h iceman_inference_v2.h iceman_wposs_v2.h iceman_isopure_v2.h iceman_joint_ptm_v2.h iceman_bridge_tmt_v3.h iceman_csva_v3.h iceman_glmm_v3.h iceman_glmm_precursor_v31.h iceman_omnibus_v31.h iceman_ortho_norm_v4.h
+iceman_v4.o: iceman_v4.h iceman_unified_v4.h iceman_aft_v4.h iceman_csva_v3.h iceman_glmm_v3.h iceman_omnibus_v31.h
+iceman_r_bridge.o: iceman_v4.h iceman_lmm_v2.h

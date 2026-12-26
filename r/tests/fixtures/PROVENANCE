@@ -1,0 +1,36 @@
+Frozen R lists contain the inputs, ordered protein identifiers and unrounded
+binary64 results exported independently from the pre-release Python/C99
+reference runner (`run_ice_v8_c` and `run_ice_ptm_v8_c`).
+The R test never invokes the reference environment. No R output is stored.
+Engine SHA-256 1960296d0fa9c01ab8c3f69b5e2f293926757242148bab9b84f59b59855063bb
+Runner SHA-256 9eec8d322ccf7b0f65cf30e6adfa6910c1f09741f50ec51f3558bbcab0a19798
+Reference library SHA-256 3a921b45d3ab03b45874349bc741a3ad5db1feff29018bdd7474efc2755abe3e
+NumPy 2.5.5, four OpenMP threads, one OpenBLAS thread, SciPy disabled.
+
+All unspecified parameters use runner defaults.
+
+synthetic uses simulate_proteome with default_rng(42),
+pi_de=.1, de_lfc=2, mnar_c=7.5 and mcar_rate=.05.
+GL4 and GL4A use multifactor GLM design F4a (seed 6060), original and
+transformed designs respectively. Each has its own reference output.
+HYE124 uses the pre-normalised HYE124 precursor matrix with normalisation disabled.
+CPTAC6 uses CPTAC Study 6 (PXD002099, peptides.txt and annotation-cptac-full.tsv)
+for the 6B vs 6A three-laboratory contrast.
+
+PTM and PTM_global reproduce the simulated PTM design using a fresh default_rng(812).
+PTM uses true host profiles as sorted direct offsets. PTM_global uses
+the paired 500-protein global matrix with 4 ions per protein. The two
+cases share the same 800 sites, 2 ions per site and 8 runs.
+
+DIA reuses synthetic with simulated DIA-NN Q.Value and Ms1.Area matrices
+and use_mcbky enabled. The two named matrices are uniform(1e-5,.01) and
+exp2(Y) respectively. The TMT fixture checks fit_ovc_eb_v8 directly on
+200 simulated proteins. Both use one default_rng(813), drawing the TMT
+chi-square(14) variances and uniform(14,20) abundances before the DIA Q.Value matrix.
+
+Pre-release Dev Wave 1 exception: PTM.rds retains the original inputs and IDs.
+Its 18 expected columns were regenerated from the joint residual alignment
+implementation (`run_ice_ptm_v11_c`), using the same NumPy and thread settings.
+Python SHA-256 b443c5c7b37b3dd57368799cdb31a0a79006072c8d0297711cf86919bf3f5502
+C SHA-256 63d2192ea8adcd2c0ed464580a265619e5e5a840206692fbf0f0bd8c870716e0
+Reference library SHA-256 6b88b5c110f4b17d2e7587258e0112d2763de7685f2665a22ddb2180b8024898

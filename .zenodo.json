@@ -1,0 +1,29 @@
+{
+  "title": "ICEMAN v0.1.0: Ion-level censored empirical-Bayes differential abundance and survival modelling for mass spectrometry proteomics",
+  "version": "0.1.0",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "mit",
+  "language": "eng",
+  "creators": [
+    {
+      "name": "Kamholtz, Ben",
+      "affiliation": "Independent Researcher (Whetstone, Newcastle, NSW, Australia)",
+      "orcid": "0009-0002-7144-2239"
+    }
+  ],
+  "description": "<p>ICEMAN estimates protein and post-translational modification abundance changes from mass spectrometry proteomics data by jointly modelling measured intensities and missing-not-at-random detection probabilities at the precursor level. Python (iceman-ms, zero SciPy) and native R (iceman, zero Python, tested on R 4.4 to 4.6) share 20 byte-identical ISO C99 + OpenMP source files covering differential abundance, censored surrogate variable analysis (cSVA/RUV), crossed longitudinal mixed-effects models, multi-df omnibus contrasts, TMT co-isolation and multi-plex bridge modelling, joint site-vs-host PTM stoichiometry, and scale-anchored Firth accelerated failure time survival screening.</p><p>This v0.1.0 archive bundles formal mathematical proofs (docs/MATHEMATICAL_PROOFS.md) with 336 standalone verification checks (187 compiled-C99, 8 runtime, and 141 numerical lemma/counterexample witnesses in docs/verify_proofs.py), standalone vanilla Base-R inference receipts across all 11 engines (audits/verify_all_receipts.py), runnable audit and benchmark scripts for 282 isolated adversarial fuzzer runs, 30 cross-language wrapper/ABI parity checks, 15 OpenMP determinism checks, 35 hostile misspecified-DGP matrices, deterministic biobank/cSVA/AFT replays, unseen DDA replay, and clinical negative-control replay (audits/), 13 native C sanitizer suites, and paired runnable Python and native R vignettes.</p><p><strong>Author and AI Tool Disclosure:</strong> Ben Kamholtz conceived and directed ICEMAN, set all statistical requirements, failure gates, and release decisions, and takes full responsibility for this release. Multi-model AI orchestration tools (Google Gemini Carbon, Neon, and Helium; OpenAI Codex gpt-6.3-astra; and Mistral 5 mistral-5-0-flash) were used under his direction for implementation, read-only mathematical and code review, adversarial fuzzing, and blind skill and release auditing; automated verification is reproducible from this archive, and external third-party evaluation on new cohorts remains welcome.</p>",
+  "keywords": [
+    "proteomics",
+    "mass spectrometry",
+    "differential abundance",
+    "data-independent acquisition",
+    "missing not at random",
+    "tandem mass tags",
+    "post-translational modifications",
+    "mixed effects models",
+    "survival analysis",
+    "reproducible research"
+  ],
+  "notes": "B Biomedical Science (Advanced Medical Research), Master of Teaching (Secondary)"
+}

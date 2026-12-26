@@ -1,0 +1,18 @@
+Package: iceman
+Type: Package
+Title: Pure ISO C99 Censored GLM Engine for Proteomics Differential Abundance
+Version: 0.1.0
+Date: 2026-12-26
+Authors@R: person("Ben", "Kamholtz", role = c("aut", "cre"),
+    email = "ben@whetstone.com.au",
+    comment = "B Biomedical Science (Advanced Medical Research), Master of Teaching (Secondary)")
+Description: Fits censored general linear models for protein differential
+    abundance and site stoichiometry using the native ICEMAN (ICE) C99 engine
+    and optional OpenMP parallelism.
+License: MIT + file LICENSE
+Encoding: UTF-8
+NeedsCompilation: yes
+Depends: R (>= 3.5.0)
+Imports: stats, utils
+SystemRequirements: C99
+Suggests: SummarizedExperiment, QFeatures, MultiAssayExperiment, splines, testthat, arrow

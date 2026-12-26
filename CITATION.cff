@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use ICEMAN in published research, please cite it using this metadata."
+title: "ICEMAN: Ion-level censored empirical-Bayes differential abundance and survival modelling for mass spectrometry proteomics"
+version: 0.1.0
+date-released: 2026-12-26
+license: MIT
+repository-code: "https://github.com/bennybuoy/iceman"
+authors:
+  - family-names: Kamholtz
+    given-names: Ben
+    orcid: "https://orcid.org/0009-0002-7144-2239"
+    email: ben@whetstone.com.au
+    affiliation: "Independent Researcher (Whetstone, Newcastle, NSW, Australia)"
+keywords:
+  - proteomics
+  - mass spectrometry
+  - differential abundance
+  - phosphoproteomics
+  - empirical Bayes
+  - censoring
+  - ISO C99

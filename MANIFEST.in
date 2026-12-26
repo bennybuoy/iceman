@@ -1,0 +1,3 @@
+include native/*.c native/*.h
+include r/inst/receipts/*.R
+include r/inst/receipts_companion/*.R
