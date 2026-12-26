@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [
-    { name = "Ben Kamholtz", email = "ben@whetstone.com.au" },
+    { name = "Ben Kamholtz" },
 ]
 keywords = [
     "proteomics",
@@ -59,6 +59,12 @@ all = [
     "pyarrow>=14.0",
     "pytest>=7.4",
 ]
+
+[project.urls]
+Homepage = "https://www.whetstone.com.au"
+Repository = "https://github.com/bennybuoy/iceman"
+Issues = "https://github.com/bennybuoy/iceman/issues"
+Zenodo = "https://doi.org/10.5281/zenodo.25655889"
 
 [project.scripts]
 iceman = "iceman.cli:main"

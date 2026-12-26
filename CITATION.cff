@@ -3,8 +3,17 @@ message: "If you use ICEMAN in published research, please cite it using this met
 title: "ICEMAN: Ion-level censored empirical-Bayes differential abundance and survival modelling for mass spectrometry proteomics"
 version: 0.1.0
 date-released: 2026-12-26
+doi: 10.5281/zenodo.25655889
 license: MIT
+url: "https://www.whetstone.com.au"
 repository-code: "https://github.com/bennybuoy/iceman"
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25655889
+    description: Zenodo Concept DOI (all versions)
+  - type: doi
+    value: 10.5281/zenodo.25655890
+    description: Zenodo archive for v0.1.0
 authors:
   - family-names: Kamholtz
     given-names: Ben

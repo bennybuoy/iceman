@@ -1,0 +1,364 @@
+name: Build Release Wheels
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-sdist:
+    name: Build and Verify Source Distribution (sdist)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build sdist, scan hygiene, and clean-room install without SciPy
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m build --sdist --outdir dist .
+          twine check dist/*.tar.gz
+          ls -lh dist/
+          python - <<'PY'
+          import re, tarfile
+          from pathlib import Path
+
+          sdist = next(Path("dist").glob("iceman_ms-*.tar.gz"))
+          bad_re = re.compile(r"/(?:mnt/ioDrive1|home/ben|Users/[A-Za-z0-9_.-]+)")
+          hits = []
+          with tarfile.open(sdist, "r:gz") as tf:
+              for m in tf.getmembers():
+                  if not m.isfile():
+                      continue
+                  if m.name.endswith((".py", ".md", ".cff", ".json", ".toml", ".txt", ".c", ".h", ".R")):
+                      data = tf.extractfile(m).read().decode("utf-8", errors="replace")
+                      match = bad_re.search(data)
+                      if match:
+                          hits.append((m.name, match.group(0)))
+          assert not hits, f"Private workstation paths found in sdist: {hits}"
+          print("SDIST_HYGIENE_OK", sdist.name)
+          PY
+          python -m venv /tmp/venv_sdist
+          /tmp/venv_sdist/bin/pip install --quiet "numpy>=1.24" "pandas>=2.0"
+          /tmp/venv_sdist/bin/pip install --quiet --no-deps dist/iceman_ms-*.tar.gz
+          (
+            cd /tmp
+            unset PYTHONPATH
+            /tmp/venv_sdist/bin/python -c "import importlib.util, iceman; from iceman.xic import load_xic_lib; assert importlib.util.find_spec('scipy') is None; lib, _ = load_xic_lib(); assert lib is not None; print('SDIST_INSTALL_OK', iceman.__version__)"
+            /tmp/venv_sdist/bin/iceman demo
+            for script in "$GITHUB_WORKSPACE"/examples/*.py; do
+              /tmp/venv_sdist/bin/python -c "import runpy, sys; sys.modules['scipy']=None; runpy.run_path(sys.argv[1], run_name='__main__')" "$script"
+            done
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+
+  build-linux-manylinux:
+    name: Build Linux manylinux_2_28_x86_64 Wheel (py3-none)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and auditwheel-repair manylinux_2_28_x86_64 wheel
+        run: |
+          mkdir -p wheelhouse
+          docker run --rm \
+            -v "$PWD:/io" \
+            -w /io \
+            quay.io/pypa/manylinux_2_28_x86_64 \
+            bash -lc '
+              set -euo pipefail
+              PY=/opt/python/cp312-cp312/bin/python
+              gcc --version
+              $PY -m pip install --upgrade pip build wheel auditwheel
+              $PY -m build --wheel --outdir /tmp/raw_wheels /io
+              auditwheel show /tmp/raw_wheels/*.whl
+              auditwheel repair --plat manylinux_2_28_x86_64 -w /io/wheelhouse /tmp/raw_wheels/*.whl
+              auditwheel show /io/wheelhouse/*.whl
+              ls -lh /io/wheelhouse/
+            '
+      - name: Test repaired manylinux wheel across Python 3.10, 3.12, and 3.13 (zero SciPy)
+        run: |
+          docker run --rm \
+            -v "$PWD:/io" \
+            quay.io/pypa/manylinux_2_28_x86_64 \
+            bash -lc '
+              set -euo pipefail
+              for pybin in /opt/python/cp310-cp310/bin/python /opt/python/cp312-cp312/bin/python /opt/python/cp313-cp313/bin/python; do
+                if [ ! -x "$pybin" ]; then
+                  continue
+                fi
+                echo "=== Testing manylinux wheel on $pybin ==="
+                VENV=/tmp/venv_$(basename "$(dirname "$(dirname "$pybin")")")
+                rm -rf "$VENV"
+                "$pybin" -m venv "$VENV"
+                "$VENV/bin/pip" install --quiet "numpy>=1.24" "pandas>=2.0"
+                "$VENV/bin/pip" install --quiet --no-deps /io/wheelhouse/iceman_ms-*.whl
+                (
+                  cd /tmp
+                  unset PYTHONPATH
+                  "$VENV/bin/python" -c "import importlib.util, iceman; from iceman.xic import load_xic_lib; assert importlib.util.find_spec(\"scipy\") is None; lib, _ = load_xic_lib(); assert lib is not None; print(\"LINUX_WHEEL_OK\", iceman.__version__)"
+                  "$VENV/bin/iceman" demo
+                  for script in /io/examples/*.py; do
+                    "$VENV/bin/python" -c "import runpy, sys; sys.modules[\"scipy\"]=None; runpy.run_path(sys.argv[1], run_name=\"__main__\")" "$script"
+                  done
+                )
+              done
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-x86_64
+          path: wheelhouse/*.whl
+
+  build-macos-arm64:
+    name: Build macOS Apple Silicon arm64 Wheel (py3-none, bundled libomp)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch macOS 12+ compatible LLVM libomp and build + delocate macosx_12_0_arm64 wheel
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "12.0"
+          _PYTHON_HOST_PLATFORM: "macosx-12.0-arm64"
+          ICEMAN_LIBOMP_PREFIX: "/tmp/libomp_12"
+        run: |
+          python -m pip install --upgrade pip build wheel delocate twine zstandard
+          python - <<'PY'
+          import hashlib, io, pathlib, shutil, tarfile, urllib.request, zipfile, zstandard
+
+          url = "https://conda.anaconda.org/conda-forge/osx-arm64/llvm-openmp-23.1.7-ha11b98b_0.conda"
+          expected_sha = "dab8d391ac3e5f1fcc4ed03fa6a15a44063a578a0fc8f6c8b914a506e987239b"
+          raw = urllib.request.urlopen(url, timeout=60).read()
+          got_sha = hashlib.sha256(raw).hexdigest()
+          assert got_sha == expected_sha, f"llvm-openmp SHA256 mismatch: {got_sha} != {expected_sha}"
+
+          dest = pathlib.Path("/tmp/libomp_12")
+          shutil.rmtree(dest, ignore_errors=True)
+          dest.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+              pkg_name = [n for n in zf.namelist() if n.startswith("pkg-") and n.endswith(".tar.zst")][0]
+              pkg_bytes = zf.read(pkg_name)
+          tar_buf = io.BytesIO()
+          with zstandard.ZstdDecompressor().stream_reader(io.BytesIO(pkg_bytes)) as reader:
+              shutil.copyfileobj(reader, tar_buf)
+          tar_buf.seek(0)
+          with tarfile.open(fileobj=tar_buf) as tf:
+              for m in tf.getmembers():
+                  if m.name in ("include/omp.h", "lib/libomp.dylib"):
+                      out_p = dest / m.name
+                      out_p.parent.mkdir(parents=True, exist_ok=True)
+                      with tf.extractfile(m) as src, open(out_p, "wb") as dst:
+                          shutil.copyfileobj(src, dst)
+          assert (dest / "include" / "omp.h").is_file()
+          assert (dest / "lib" / "libomp.dylib").is_file()
+          (dest / "lib" / "libomp.dylib").chmod(0o755)
+          print("LIBOMP_12_READY", dest, (dest / "lib" / "libomp.dylib").stat().st_size)
+          PY
+          mkdir -p raw_wheels wheelhouse
+          python -m build --wheel --outdir raw_wheels .
+          delocate-listdeps --all raw_wheels/*.whl
+          delocate-wheel --require-archs arm64 -w wheelhouse -v raw_wheels/*.whl
+          python - <<'PY'
+          import pathlib, subprocess, tempfile
+
+          whl = next(pathlib.Path("wheelhouse").glob("iceman_ms-*.whl"))
+          with tempfile.TemporaryDirectory() as td:
+              td_p = pathlib.Path(td)
+              subprocess.run(["wheel", "unpack", "-d", str(td_p), str(whl)], check=True)
+              unpacked = next(td_p.iterdir())
+              changed = False
+              for dylib in sorted(unpacked.rglob("*.dylib")):
+                  out = subprocess.check_output(["otool", "-l", str(dylib)], text=True)
+                  if "/tmp/libomp_12/lib" in out:
+                      subprocess.run(
+                          ["install_name_tool", "-delete_rpath", "/tmp/libomp_12/lib", str(dylib)],
+                          check=True,
+                      )
+                      subprocess.run(["codesign", "--force", "-s", "-", str(dylib)], check=True)
+                      changed = True
+              if changed:
+                  subprocess.run(["wheel", "pack", "-d", str(whl.parent), str(unpacked)], check=True)
+                  print("STRIPPED_TMP_RPATH_AND_REPACKED_OK", whl.name)
+          PY
+          DEPS="$(delocate-listdeps --all wheelhouse/*.whl)"
+          echo "$DEPS"
+          if printf '%s\n' "$DEPS" | grep -Eq "/tmp/libomp_12|/opt/homebrew"; then
+            echo "ERROR: external libomp reference still present in delocated wheel!"
+            exit 1
+          fi
+          ls -1 wheelhouse/iceman_ms-*-py3-none-macosx_12_0_arm64.whl
+          twine check wheelhouse/*.whl
+      - name: Remove external libomp and verify self-contained Apple Silicon wheel
+        run: |
+          rm -rf /tmp/libomp_12
+          brew uninstall --ignore-dependencies libomp || true
+          python -m venv /tmp/venv_mac_test
+          /tmp/venv_mac_test/bin/pip install --quiet "numpy>=1.24" "pandas>=2.0"
+          /tmp/venv_mac_test/bin/pip install --quiet --no-deps wheelhouse/iceman_ms-*.whl
+          (
+            cd /tmp
+            unset PYTHONPATH
+            /tmp/venv_mac_test/bin/python -c "import importlib.util, iceman; from iceman.xic import load_xic_lib; assert importlib.util.find_spec('scipy') is None; lib, _ = load_xic_lib(); assert lib is not None; print('MAC_WHEEL_OK', iceman.__version__)"
+            /tmp/venv_mac_test/bin/iceman demo
+            for script in "$GITHUB_WORKSPACE"/examples/*.py; do
+              /tmp/venv_mac_test/bin/python -c "import runpy, sys; sys.modules['scipy']=None; runpy.run_path(sys.argv[1], run_name='__main__')" "$script"
+            done
+          )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos-arm64
+          path: wheelhouse/*.whl
+
+  build-windows-x86_64:
+    name: Build Windows x86_64 Wheel (py3-none, bundled OpenMP)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up MSYS2 UCRT64 GCC toolchain
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Build Windows x86_64 wheel and audit/bundle any MinGW runtime DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $mingwBin = Join-Path "${{ steps.msys2.outputs.msys2-location }}" "ucrt64\bin"
+          $env:MINGW_BIN = $mingwBin
+          $env:PATH = "$mingwBin;$env:PATH"
+          gcc --version
+          python -m pip install --upgrade pip build wheel twine
+          New-Item -ItemType Directory -Force -Path raw_wheels, wheelhouse | Out-Null
+          python -m build --wheel --outdir raw_wheels .
+          if ($LASTEXITCODE -ne 0) { throw "Windows wheel build failed" }
+          @'
+          import os, pathlib, re, shutil, subprocess, tempfile
+
+          mingw_bin = pathlib.Path(os.environ["MINGW_BIN"])
+          raw_whl = next(pathlib.Path("raw_wheels").glob("iceman_ms-*.whl"))
+          wheelhouse = pathlib.Path("wheelhouse")
+
+          def get_dll_deps(dll_path: pathlib.Path) -> list[str]:
+              out = subprocess.check_output(
+                  [str(mingw_bin / "objdump.exe"), "-p", str(dll_path)],
+                  text=True, errors="replace",
+              )
+              return re.findall(r"DLL Name:\s+(\S+)", out)
+
+          with tempfile.TemporaryDirectory() as td:
+              td_p = pathlib.Path(td)
+              subprocess.run(["wheel", "unpack", "-d", str(td_p), str(raw_whl)], check=True)
+              unpacked = next(td_p.iterdir())
+              native_dir = unpacked / "iceman" / "_native"
+              built_dlls = sorted(native_dir.glob("iceman_*.dll"))
+              assert len(built_dlls) == 2, f"Expected 2 iceman_*.dll, got {[p.name for p in built_dlls]}"
+
+              queue = list(built_dlls)
+              visited = {p.name.lower() for p in built_dlls}
+              bundled_runtime = []
+              while queue:
+                  cur = queue.pop(0)
+                  for dep in get_dll_deps(cur):
+                      dep_l = dep.lower()
+                      if dep_l in visited:
+                          continue
+                      visited.add(dep_l)
+                      cand = mingw_bin / dep
+                      if cand.is_file():
+                          dst = native_dir / cand.name
+                          shutil.copy2(cand, dst)
+                          bundled_runtime.append(cand.name)
+                          queue.append(dst)
+
+              win_sys_prefixes = ("api-ms-win-", "ext-ms-win-")
+              win_sys_exact = {
+                  "kernel32.dll", "msvcrt.dll", "ucrtbase.dll", "advapi32.dll",
+                  "user32.dll", "ws2_32.dll", "ntdll.dll", "shell32.dll",
+                  "ole32.dll", "bcrypt.dll",
+              }
+              present_local = {p.name.lower() for p in native_dir.glob("*.dll")}
+              unbundled = []
+              for dll in sorted(native_dir.glob("*.dll")):
+                  for dep in get_dll_deps(dll):
+                      dl = dep.lower()
+                      if dl in present_local or dl in win_sys_exact or dl.startswith(win_sys_prefixes):
+                          continue
+                      unbundled.append((dll.name, dep))
+              assert not unbundled, f"Unbundled non-system DLL dependencies: {unbundled}"
+              print("BUNDLED_MINGW_RUNTIME_DLLS", sorted(bundled_runtime))
+              subprocess.run(["wheel", "pack", "-d", str(wheelhouse), str(unpacked)], check=True)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "Windows wheel audit failed" }
+          Get-ChildItem wheelhouse\iceman_ms-*-py3-none-win_amd64.whl
+          twine check wheelhouse\*.whl
+      - name: Hide MSYS2 and verify self-contained Windows wheel (zero SciPy)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $mingwBin = Join-Path "${{ steps.msys2.outputs.msys2-location }}" "ucrt64\bin"
+          if (Test-Path $mingwBin) { Rename-Item -Path $mingwBin -NewName "bin_hidden" }
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -notmatch '(?i)(msys|mingw|strawberry|cygwin)') }) -join ';'
+          $venv = Join-Path $env:TEMP "venv_win_test"
+          if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
+          python -m venv $venv
+          $vpy = Join-Path $venv "Scripts\python.exe"
+          $vpip = Join-Path $venv "Scripts\pip.exe"
+          $viceman = Join-Path $venv "Scripts\iceman.exe"
+          & $vpip install --quiet "numpy>=1.24" "pandas>=2.0"
+          $whl = (Get-ChildItem wheelhouse\iceman_ms-*.whl | Select-Object -First 1).FullName
+          & $vpip install --quiet --no-deps $whl
+          $ws = $env:GITHUB_WORKSPACE
+          Push-Location $env:TEMP
+          try {
+            & $vpy -c "import importlib.util, iceman; from iceman.xic import load_xic_lib; assert importlib.util.find_spec('scipy') is None; lib, _ = load_xic_lib(); assert lib is not None; print('WIN_WHEEL_OK', iceman.__version__)"
+            if ($LASTEXITCODE -ne 0) { throw "Windows wheel import/XIC check failed" }
+            & $viceman demo
+            if ($LASTEXITCODE -ne 0) { throw "iceman demo failed" }
+            foreach ($script in Get-ChildItem (Join-Path $ws "examples\*.py") | Sort-Object Name) {
+              Write-Host "=== Running $($script.Name) on Windows wheel ==="
+              & $vpy -c "import runpy, sys; sys.modules['scipy']=None; runpy.run_path(sys.argv[1], run_name='__main__')" $script.FullName
+              if ($LASTEXITCODE -ne 0) { throw "$($script.Name) failed" }
+            }
+          } finally {
+            Pop-Location
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows-x86_64
+          path: wheelhouse/*.whl
+
+  assemble-dist:
+    name: Assemble Verified Release Distribution + SHA256SUMS
+    needs: [build-sdist, build-linux-manylinux, build-macos-arm64, build-windows-x86_64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release_dist
+          merge-multiple: true
+      - name: Run twine check and validate SHA256SUMS
+        run: |
+          python -m pip install --quiet twine
+          cd release_dist
+          twine check *.tar.gz *.whl
+          sha256sum *.tar.gz *.whl > DIST_SHA256SUMS.txt
+          sha256sum -c DIST_SHA256SUMS.txt
+          cat DIST_SHA256SUMS.txt
+          ls -lh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iceman-release-dist
+          path: release_dist/
