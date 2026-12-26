@@ -118,13 +118,10 @@ def _build_compile_command(src: Path, out_path: Path, native_dir: Path, install_
         ]
 
     if sys.platform == "win32":
-        win_link = ["-static-libgcc"] if no_omp else [
-            "-static-libgcc", "-Wl,-Bstatic", "-lgomp", "-lpthread", "-Wl,-Bdynamic",
-        ]
         return [
-            *cc_cmd, *opt_flags, "-std=c99", "-shared", *omp_flags_portable,
-            f"-I{native_dir}", *extra_cflags,
-            *sources, *win_link, "-lm", "-o", str(out_path),
+            *cc_cmd, *opt_flags, "-std=c99", "-shared", "-Wl,--export-all-symbols",
+            *omp_flags_portable, f"-I{native_dir}", *extra_cflags,
+            *sources, "-lm", "-o", str(out_path),
         ]
 
     return [

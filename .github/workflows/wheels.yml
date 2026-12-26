@@ -231,7 +231,7 @@ jobs:
         with:
           msystem: UCRT64
           update: false
-          install: mingw-w64-ucrt-x86_64-gcc
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libgomp
       - name: Build Windows x86_64 wheel and audit/bundle any MinGW runtime DLLs
         shell: pwsh
         run: |
